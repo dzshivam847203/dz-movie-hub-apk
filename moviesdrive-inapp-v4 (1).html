@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>MoviesDrive In-App Streamer & Downloader — v4</title>
+<style>
+  :root {
+    --bg: #07070a;
+    --surface: #121218;
+    --surface2: #1a1a24;
+    --border: rgba(255,255,255,0.1);
+    --crimson: #E50914;
+    --gold: #F5C518;
+    --green: #10B981;
+    --text: #F4F4F7;
+    --muted: #9898A6;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    padding-bottom: 40px;
+  }
+  .topbar {
+    position: sticky; top: 0; z-index: 35;
+    background: rgba(7,7,10,0.94); backdrop-filter: blur(12px);
+    padding: 13px 15px; display: flex; align-items: center; justify-content: space-between;
+    border-bottom: 1px solid var(--border);
+  }
+  .brand { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 800; }
+  .badge { background: var(--crimson); color: #fff; padding: 3px 7px; border-radius: 6px; font-size: 12px; font-weight: 900; }
+  .pill { font-size: 11px; color: var(--green); background: rgba(16,185,129,0.12); border: 1px solid rgba(16,185,129,0.3); padding: 4px 10px; border-radius: 999px; font-weight: 700; }
+
+  .wrap { padding: 14px; max-width: 720px; margin: 0 auto; }
+  .card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 15px; padding: 14px; margin-bottom: 14px;
+  }
+  .card h2 { font-size: 14px; font-weight: 800; margin-bottom: 6px; }
+  .sub { font-size: 11px; color: var(--muted); line-height: 1.4; margin-bottom: 10px; }
+
+  .row { display: flex; gap: 8px; margin-bottom: 8px; }
+  input {
+    width: 100%; background: var(--surface2); border: 1px solid var(--border);
+    color: #fff; padding: 10px 12px; border-radius: 10px; font-size: 12px; outline: none;
+  }
+  input:focus { border-color: var(--crimson); }
+
+  .btn {
+    background: var(--crimson); color: #fff; border: none; padding: 10px 14px;
+    border-radius: 10px; font-size: 12px; font-weight: 700; cursor: pointer;
+    white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .btn-sec {
+    background: var(--surface2); color: #fff; border: 1px solid var(--border);
+    padding: 9px 12px; border-radius: 10px; font-size: 12px; font-weight: 600; cursor: pointer;
+    white-space: nowrap; text-decoration: none; display: inline-flex; align-items: center; justify-content: center;
+  }
+
+  .log {
+    background: #0a0a0f; border: 1px solid var(--border); border-radius: 9px;
+    padding: 8px 10px; font-family: monospace; font-size: 11px; color: #9ef0b8;
+    max-height: 115px; overflow-y: auto; margin-top: 6px;
+  }
+
+  .player-box {
+    background: #000; border: 1px solid var(--border); border-radius: 15px;
+    overflow: hidden; margin-bottom: 14px; display: none;
+  }
+  .player-box.open { display: block; }
+  video { width: 100%; aspect-ratio: 16/9; display: block; background: #000; }
+  .player-bar {
+    padding: 11px 12px; background: var(--surface);
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+  }
+
+  .link-row {
+    background: var(--surface2); border: 1px solid var(--border); border-radius: 10px;
+    padding: 10px; margin-bottom: 8px; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+
+  .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  @media (min-width: 560px) { .grid { grid-template-columns: repeat(3, 1fr); } }
+  .m-card {
+    background: var(--surface2); border: 1px solid var(--border);
+    border-radius: 12px; overflow: hidden; display: flex; flex-direction: column;
+  }
+  .m-card img { width: 100%; height: 195px; object-fit: cover; background: #1c1c28; display: block; }
+  .m-body { padding: 9px; flex: 1; display: flex; flex-direction: column; justify-content: space-between; }
+  .m-title { font-size: 12px; font-weight: 700; line-height: 1.35; margin-bottom: 8px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .m-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .empty-state {
+    grid-column: 1 / -1; text-align: center; padding: 24px 12px;
+    color: var(--muted); font-size: 12px; line-height: 1.5;
+  }
+</style>
+</head>
+<body>
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="badge">MD</span>
+      <span>MoviesDrive Streamer v4</span>
+    </div>
+    <span class="pill" id="connStatus">● JS Active</span>
+  </header>
+
+  <div class="wrap">
+
+    <div class="card">
+      <h2>🔗 MoviesDrive Source (Server-Side Worker Resolver)</h2>
+      <p class="sub">
+        Deploy the v4 Cloudflare Worker code first, then tap <b>Load All</b> to extract, stream, and download MoviesDrive files cleanly.
+      </p>
+      <div class="row">
+        <input id="domainInput" type="url" value="https://new6.moviesdrive.cyou/" placeholder="https://new6.moviesdrive.cyou/" />
+        <button type="button" class="btn" id="syncBtn">🔄 Load All</button>
+      </div>
+      <div class="row">
+        <input id="searchInput" type="text" placeholder="Search movie on MoviesDrive..." />
+        <button type="button" class="btn-sec" id="searchBtn">🔍 Search</button>
+      </div>
+      <div class="row" style="margin-bottom:0;">
+        <input id="proxyInput" type="url" value="https://dz-earnvids-proxy.shivamsharma847203.workers.dev" placeholder="Cloudflare Worker Proxy URL" />
+      </div>
+      <div class="log" id="logBox">[v4 Ready] Tap "Load All" to fetch MoviesDrive catalog.</div>
+    </div>
+
+    <div class="player-box" id="playerBox">
+      <video id="videoPlayer" controls playsinline webkit-playsinline></video>
+      <div class="player-bar">
+        <div style="overflow:hidden;flex:1;min-width:150px;">
+          <div id="npTitle" style="font-size:13px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Movie</div>
+          <div id="npSub" style="font-size:10px;color:var(--green);">Stream Ready</div>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <a id="dlActiveBtn" class="btn" style="padding:7px 10px;font-size:11px;text-decoration:none;" href="#">⬇ Save File</a>
+          <a id="vlcOpenBtn" class="btn-sec" style="padding:7px 10px;font-size:11px;" href="#">▶ VLC/MX</a>
+          <button type="button" class="btn-sec" style="padding:7px 10px;font-size:11px;" id="closePlayerBtn">✕</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" id="linksCard" style="display:none;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <h2 id="linksHeading" style="margin:0;">🎬 Quality &amp; Episode Links</h2>
+        <button type="button" class="btn-sec" id="backPostBtn" style="display:none;padding:5px 9px;font-size:11px;">← Back</button>
+      </div>
+      <div id="linksContainer"></div>
+    </div>
+
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <h2 style="margin:0;">🎬 MoviesDrive Catalog (<span id="countSpan">0</span>)</h2>
+        <button type="button" class="btn-sec" id="nextPageBtn" style="padding:6px 10px;font-size:11px;">Next Page →</button>
+      </div>
+      <div class="grid" id="moviesGrid">
+        <div class="empty-state">
+          Tap <b>Load All</b> above to fetch real movies directly from <b>MoviesDrive</b>.
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+<script>
+(function() {
+  var statusPill = document.getElementById("connStatus");
+  var movies = [];
+  var extractedLinksList = [];
+  var pageNum = 1;
+  var activeQuery = "";
+  var currentMovieIndex = -1;
+
+  function log(msg) {
+    var el = document.getElementById("logBox");
+    el.innerHTML += "<br>&gt; " + msg;
+    el.scrollTop = el.scrollHeight;
+  }
+
+  function getWorkerBase() {
+    return document.getElementById("proxyInput").value.trim().replace(/\/+$/, "");
+  }
+
+  async function fetchHtmlViaProxy(targetUrl) {
+    var worker = getWorkerBase();
+    var res = await fetch(worker + "?action=proxy-stream&url=" + encodeURIComponent(targetUrl));
+    if (!res.ok) return null;
+    var text = await res.text();
+    return text && text.length > 300 ? text : null;
+  }
+
+  function resolveUrl(rawUrl, baseUrl) {
+    if (!rawUrl) return "";
+    try { return new URL(rawUrl, baseUrl).href; } catch (e) { return rawUrl; }
+  }
+
+  function isCategoryOrNavLink(href, label) {
+    if (/\/(category|tag|genre|ott|page|wp-admin|wp-login|author|feed|contact|dmca|about|privacy)\b/i.test(href)) return true;
+    if (/^(adult\+\+|ott|netflix|amazon prime video|jio hotstar|disney\+|apple tv\+|hollywood|bollywood|south|web series|home|join telegram)$/i.test(label.trim())) return true;
+    return false;
+  }
+
+  function processAnchorAndImage(a, img, container, domain, seen, extracted) {
+    var href = resolveUrl(a.getAttribute("href"), domain + "/");
+    if (!href.startsWith("http") || seen.has(href) || href === domain + "/" || href === domain) return;
+
+    var poster = img.getAttribute("data-src") || img.getAttribute("data-lazy-src") || img.getAttribute("data-original") || img.getAttribute("src") || "";
+    poster = resolveUrl(poster, domain + "/");
+    if (!poster || poster.startsWith("data:") || /logo|icon|avatar|spinner|placeholder/i.test(poster)) return;
+
+    var headingEl = container.querySelector("h1, h2, h3, h4, .title, .entry-title, p, span");
+    var title = (a.getAttribute("title") || img.getAttribute("alt") || (headingEl ? headingEl.textContent : "") || a.textContent || "").trim().replace(/\s+/g, " ");
+    if (isCategoryOrNavLink(href, title)) return;
+
+    if (title.length < 3) {
+      var slug = href.split("/").filter(Boolean).pop() || "";
+      title = slug.replace(/[-_]+/g, " ").replace(/\b\w/g, function(c) { return c.toUpperCase(); });
+    }
+    if (title.length >= 3) {
+      seen.add(href);
+      extracted.push({ title: title, href: href, poster: poster });
+    }
+  }
+
+  function extractMoviesFromDom(doc, domain) {
+    var extracted = [];
+    var seen = new Set();
+    doc.querySelectorAll("article, .post-item, .blog-item, .thumb, .item, .movie-card, .card, figure, li").forEach(function(node) {
+      var a = node.querySelector("a[href]");
+      var img = node.querySelector("img");
+      if (a && img) processAnchorAndImage(a, img, node, domain, seen, extracted);
+    });
+    if (extracted.length === 0) {
+      doc.querySelectorAll("a[href]").forEach(function(a) {
+        var img = a.querySelector("img") || (a.parentElement && a.parentElement.querySelector("img"));
+        if (img) processAnchorAndImage(a, img, a.parentElement || a, domain, seen, extracted);
+      });
+    }
+    return extracted;
+  }
+
+  async function loadMoviesDrivePage(page, query) {
+    var domain = document.getElementById("domainInput").value.trim().replace(/\/+$/, "");
+    if (!domain) return;
+
+    pageNum = page || 1;
+    activeQuery = query || "";
+    var targetUrl = activeQuery
+      ? (pageNum > 1 ? domain + "/page/" + pageNum + "/?s=" + encodeURIComponent(activeQuery) : domain + "/?s=" + encodeURIComponent(activeQuery))
+      : (pageNum > 1 ? domain + "/page/" + pageNum + "/" : domain + "/");
+
+    var btn = document.getElementById("syncBtn");
+    btn.disabled = true;
+    statusPill.textContent = "● Fetching...";
+    log("Fetching: " + targetUrl);
+
+    try {
+      var html = await fetchHtmlViaProxy(targetUrl);
+      if (!html) {
+        statusPill.textContent = "● Blocked";
+        log("❌ Could not fetch HTML via Worker.");
+        return;
+      }
+      var doc = new DOMParser().parseFromString(html, "text/html");
+      var extracted = extractMoviesFromDom(doc, domain);
+      movies = pageNum === 1 ? extracted : movies.concat(extracted);
+      statusPill.textContent = "● " + movies.length + " Loaded";
+      log("✅ Loaded " + extracted.length + " items (Page " + pageNum + ").");
+      renderMovies();
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  function escapeHtml(str) {
+    return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+
+  function renderMovies() {
+    document.getElementById("countSpan").textContent = movies.length;
+    var grid = document.getElementById("moviesGrid");
+    if (!movies.length) {
+      grid.innerHTML = '<div class="empty-state">No movies found. Check domain or search term.</div>';
+      return;
+    }
+    grid.innerHTML = movies.map(function(m, i) {
+      return '<div class="m-card"><img src="' + m.poster + '" alt="" loading="lazy" />'
+        + '<div class="m-body"><div class="m-title">' + escapeHtml(m.title) + '</div>'
+        + '<div class="m-btns">'
+        + '<button type="button" class="btn" data-movie-idx="' + i + '">▶ Play</button>'
+        + '<button type="button" class="btn-sec" data-movie-idx="' + i + '">⬇ Links</button>'
+        + '</div></div></div>';
+    }).join("");
+  }
+
+  async function extractMovieLinks(index) {
+    currentMovieIndex = index;
+    var m = movies[index];
+    if (!m) return;
+
+    document.getElementById("backPostBtn").style.display = "none";
+    var linksCard = document.getElementById("linksCard");
+    var container = document.getElementById("linksContainer");
+    linksCard.style.display = "block";
+    document.getElementById("linksHeading").textContent = "🎬 " + m.title;
+    container.innerHTML = '<div style="font-size:12px;color:var(--muted);">Extracting quality &amp; episode links...</div>';
+    linksCard.scrollIntoView({ behavior: "smooth" });
+
+    var html = await fetchHtmlViaProxy(m.href);
+    if (!html) {
+      container.innerHTML = '<div style="font-size:12px;color:#ff6b6b;">Worker could not fetch this post.</div>';
+      return;
+    }
+
+    var doc = new DOMParser().parseFromString(html, "text/html");
+    var contentRoot = doc.querySelector(".entry-content, .post-content, main, article") || doc.body;
+    var allLinks = Array.from(contentRoot.querySelectorAll("a[href]"))
+      .map(function(a) {
+        return { label: (a.textContent || "").trim().replace(/\s+/g, " "), url: resolveUrl(a.getAttribute("href"), m.href) };
+      })
+      .filter(function(item) {
+        if (!item.url.startsWith("http") || item.url === m.href) return false;
+        if (isCategoryOrNavLink(item.url, item.label)) return false;
+        if (/facebook\.com|instagram\.com|twitter\.com|x\.com|t\.me|telegram/i.test(item.url)) return false;
+        return /480p|720p|1080p|2160p|4k|episode|ep\s*\d|zip|pack|hubcloud|gdflix|gdlink|gd-drive|drive|download|watch|stream|server|link|file|\.mp4|\.mkv|\.m3u8/i.test(item.label + " " + item.url);
+      });
+
+    var unique = [];
+    var seen = new Set();
+    for (var i = 0; i < allLinks.length; i++) {
+      if (!seen.has(allLinks[i].url)) {
+        seen.add(allLinks[i].url);
+        unique.push(allLinks[i]);
+      }
+    }
+
+    if (!unique.length) {
+      container.innerHTML = '<div style="font-size:12px;color:var(--muted);">No quality/episode buttons found inside this post.</div>';
+      return;
+    }
+    renderLinksList(unique, m.title, false);
+  }
+
+  function renderLinksList(list, title, isMirrorStep) {
+    extractedLinksList = list;
+    var container = document.getElementById("linksContainer");
+    container.innerHTML = list.map(function(item, idx) {
+      return '<div class="link-row">'
+        + '<div style="overflow:hidden;"><div style="font-size:12px;font-weight:700;">' + escapeHtml(item.label || "Stream Option") + '</div>'
+        + '<div style="font-size:10px;color:var(--green);">' + (isMirrorStep ? "Mirror Server • Ready for Worker Resolver" : "Quality / Episode") + '</div></div>'
+        + '<div style="display:flex;gap:6px;flex-shrink:0;">'
+        + '<button type="button" class="btn" style="padding:6px 10px;font-size:11px;" data-link-idx="' + idx + '" data-mode="play" data-mirror="' + (isMirrorStep ? "1" : "0") + '" data-title="' + escapeHtml(title) + '">▶ Play</button>'
+        + '<button type="button" class="btn-sec" style="padding:6px 10px;font-size:11px;" data-link-idx="' + idx + '" data-mode="download" data-mirror="' + (isMirrorStep ? "1" : "0") + '" data-title="' + escapeHtml(title) + '">⬇ DL</button>'
+        + '</div></div>';
+    }).join("");
+  }
+
+  // If link is a MoviesDrive episode page, expand its HubCloud/GDFlix mirrors first; if already a mirror, resolve via Worker
+  async function handleLinkAction(item, title, mode, isMirror) {
+    var worker = getWorkerBase();
+    document.getElementById("backPostBtn").style.display = "inline-block";
+
+    // Check if this URL is an intermediate episode list page on MoviesDrive/mdrive
+    if (!isMirror && !/hubcloud|gdflix|gdlink|gamerxyt|pixeldrain|\.mp4|\.mkv|\.m3u8/i.test(item.url)) {
+      log("Fetching mirror servers from episode page...");
+      var html = await fetchHtmlViaProxy(item.url);
+      if (html) {
+        var doc = new DOMParser().parseFromString(html, "text/html");
+        var mirrors = Array.from(doc.querySelectorAll("a[href]"))
+          .map(function(a) {
+            return { label: (a.textContent || "").trim().replace(/\s+/g, " "), url: resolveUrl(a.getAttribute("href"), item.url) };
+          })
+          .filter(function(x) {
+            return x.url.startsWith("http") && /hubcloud|gdflix|gdlink|gamerxyt|pixeldrain|fast|direct|cloud|download|server|\.mp4|\.mkv/i.test(x.label + " " + x.url);
+          });
+
+        var unique = [];
+        var seen = new Set();
+        mirrors.forEach(function(m) { if (!seen.has(m.url)) { seen.add(m.url); unique.push(m); } });
+
+        if (unique.length > 0) {
+          renderLinksList(unique, title + " - " + item.label, true);
+          log("✅ Found " + unique.length + " server mirrors—tap Play or DL.");
+          return;
+        }
+      }
+    }
+
+    // Call Cloudflare Worker server-side resolver (?action=resolve-link)
+    log("Resolving direct video via Worker server-side...");
+    try {
+      var res = await fetch(worker + "?action=resolve-link&url=" + encodeURIComponent(item.url));
+      var data = await res.json();
+      if (!data.ok || !data.directUrl) {
+        log("⚠️ " + (data.error || "Mirror requires Turnstile/Captcha verification."));
+        return;
+      }
+
+      log("✅ Resolved real video URL: " + data.directUrl);
+      var ext = /\.mkv(\?|$)/i.test(data.directUrl) ? ".mkv" : ".mp4";
+      var cleanFileName = (title || "movie").replace(/[^a-z0-9]+/gi, "_").toLowerCase() + ext;
+      var streamEndpoint = worker + "?action=stream-video&url=" + encodeURIComponent(data.directUrl);
+      var downloadEndpoint = streamEndpoint + "&download=" + encodeURIComponent(cleanFileName);
+
+      if (mode === "play") {
+        startVideoPlayer(streamEndpoint, downloadEndpoint, data.directUrl, title);
+      } else {
+        log("⬇ Starting browser download: " + cleanFileName);
+        window.location.href = downloadEndpoint;
+      }
+    } catch (e) {
+      log("❌ Worker resolver error: " + e.message);
+    }
+  }
+
+  function startVideoPlayer(streamEndpoint, downloadEndpoint, rawDirectUrl, title) {
+    var box = document.getElementById("playerBox");
+    var v = document.getElementById("videoPlayer");
+    var dlBtn = document.getElementById("dlActiveBtn");
+    var vlcBtn = document.getElementById("vlcOpenBtn");
+
+    box.classList.add("open");
+    document.getElementById("npTitle").textContent = title;
+    document.getElementById("npSub").textContent = /\.mkv/i.test(rawDirectUrl)
+      ? "MKV Stream (Use VLC/MX button if browser audio/video codec unsupported)"
+      : "Playing Direct Stream via Worker";
+
+    dlBtn.href = downloadEndpoint;
+    vlcBtn.href = "intent:" + rawDirectUrl + "#Intent;type=video/*;end";
+
+    v.src = streamEndpoint;
+    v.onerror = function() {
+      log("⚠️ Browser HTML5 player cannot decode this stream format—use Save File or VLC/MX button.");
+    };
+    v.play().catch(function() {});
+    box.scrollIntoView({ behavior: "smooth" });
+  }
+
+  function closePlayer() {
+    var v = document.getElementById("videoPlayer");
+    v.pause();
+    v.src = "";
+    document.getElementById("playerBox").classList.remove("open");
+  }
+
+  document.getElementById("syncBtn").addEventListener("click", function() { loadMoviesDrivePage(1, ""); });
+  document.getElementById("searchBtn").addEventListener("click", function() { loadMoviesDrivePage(1, document.getElementById("searchInput").value.trim()); });
+  document.getElementById("searchInput").addEventListener("keydown", function(e) { if (e.key === "Enter") loadMoviesDrivePage(1, document.getElementById("searchInput").value.trim()); });
+  document.getElementById("nextPageBtn").addEventListener("click", function() { loadMoviesDrivePage(pageNum + 1, activeQuery); });
+  document.getElementById("backPostBtn").addEventListener("click", function() { if (currentMovieIndex >= 0) extractMovieLinks(currentMovieIndex); });
+  document.getElementById("closePlayerBtn").addEventListener("click", closePlayer);
+
+  document.getElementById("moviesGrid").addEventListener("click", function(e) {
+    var btn = e.target.closest("button[data-movie-idx]");
+    if (btn) extractMovieLinks(parseInt(btn.getAttribute("data-movie-idx"), 10));
+  });
+
+  document.getElementById("linksContainer").addEventListener("click", function(e) {
+    var btn = e.target.closest("button[data-link-idx]");
+    if (!btn) return;
+    var item = extractedLinksList[parseInt(btn.getAttribute("data-link-idx"), 10)];
+    if (!item) return;
+    handleLinkAction(item, btn.getAttribute("data-title") || "Movie", btn.getAttribute("data-mode"), btn.getAttribute("data-mirror") === "1");
+  });
+})();
+</script>
+</body>
+</html>
